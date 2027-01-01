@@ -19,9 +19,13 @@ test('box scores', () => {
   is('four', '22226', 8);
   is('four', '55555', 20);
   is('small', '53421', 15);
-  is('small', '23455', 0);
+  is('small', '23455', 15);
+  is('small', '36456', 15);
+  is('small', '12356', 0);
+  is('small', '11234', 15);
   is('large', '62345', 20);
-  is('large', '12345', 0);
+  is('large', '12345', 20);
+  is('large', '12346', 0);
   is('full', '56566', 28);
   is('full', '55566', 27);
   is('full', '55556', 0);
@@ -29,6 +33,12 @@ test('box scores', () => {
   is('chance', '12346', 16);
   is('yatzy', '66666', 50);
   is('yatzy', '66665', 0);
+});
+
+test('boxes filled before the straights changed keep their points', () => {
+  assert.equal(sheet([turn('small', 2, 3, 4, 5, 5), turn('large', 1, 2, 3, 4, 5)]).total, 0);
+  const now = (t) => ({ ...t, edition: 2 });
+  assert.equal(sheet([now(turn('small', 2, 3, 4, 5, 5)), now(turn('large', 1, 2, 3, 4, 5))]).total, 35);
 });
 
 test('bonus of 50 from 63; the best possible game is 374', () => {

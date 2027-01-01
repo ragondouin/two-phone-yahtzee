@@ -1,8 +1,8 @@
 // The link between the phones. Messages go through free public MQTT relays, which need
 // no account. Everything is encrypted with a key made from the player codes, and the topic
 // name is derived from them too, so the relays only see scrambled data.
-// Change RULES whenever the rules or messages change, so that a phone still running the
-// old version can never join a game with a new one.
+// Change RULES when phones on the old and new version could no longer play each other.
+// For a change in scoring alone, raise EDITION in rules.js instead.
 // All relays are used at once: the game works as long as one of them is up.
 
 const RULES = 'two-phone-yatzy/2';

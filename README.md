@@ -16,12 +16,12 @@ Player codes, names, best score and past games are stored only in the browser on
 
 ## Rules
 
-Scandinavian Yatzy: 15 boxes. Pairs, 3 and 4 of a kind, and full house score the dice that form them. Small straight is 1-5 (15 points), large straight is 2-6 (20), Yatzy is 50. Two pairs and full house need two different numbers. 63 or more in the upper section gives 50 extra. The starting player alternates with each rematch.
+Scandinavian Yatzy: 15 boxes. Pairs, 3 and 4 of a kind, and full house score the dice that form them. Small straight is any four in a row (15 points), large straight is any five in a row (20), Yatzy is 50. Two pairs and full house need two different numbers. 63 or more in the upper section gives 50 extra. The starting player alternates with each rematch.
 
 ## Code
 
 Plain HTML, CSS and JavaScript with no build step. `npm test` runs the rules and sync tests. For a full game between two browsers, run `npm install`, then `npm run relay` and `npm run e2e`.
 
-Pushing to `main` publishes the game. Raise every `v=` in `index.html` with each change, or phones may mix old and new files for a few minutes. Open phones load the new version by themselves the next time they are looked at. If the rules or messages change, change `RULES` in `js/net.js` too.
+Pushing to `main` publishes the game. Raise every `v=` in `index.html` with each change, or phones may mix old and new files for a few minutes. Open phones load the new version by themselves the next time they are looked at. If scoring changes, raise `EDITION` in `js/rules.js`; if old and new versions could not play each other, change `RULES` in `js/net.js`.
 
 Bundled in `vendor/`: MQTT.js (MIT), qrcode-generator by Kazuhiko Arase (MIT), Rubik (OFL).

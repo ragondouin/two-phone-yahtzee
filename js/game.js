@@ -2,7 +2,7 @@
 // whose turn it is and the scores are worked out from the two sides together. That way
 // messages can be lost, repeated or arrive late without the phones disagreeing.
 
-import { CATS, legal, sheet } from './rules.js';
+import { CATS, EDITION, legal, sheet } from './rules.js';
 
 export const MAX_ROLLS = 3;
 export const TURNS = CATS.length;
@@ -76,7 +76,7 @@ export function toggleHold(me, i) {
 export function place(me, cat) {
   const dice = me.cur.rolls.at(-1)?.dice;
   if (!dice || !legal(sheet(me.turns).cells).includes(cat)) return me;
-  return bump(me, { turns: [...me.turns, { cat, rolls: me.cur.rolls }], cur: freshTurn() });
+  return bump(me, { turns: [...me.turns, { cat, rolls: me.cur.rolls, edition: EDITION }], cur: freshTurn() });
 }
 
 export function nextRound(me) {
@@ -92,7 +92,7 @@ const isRolls = (a, min) => Array.isArray(a) && a.length >= min && a.length <= M
 
 function isTurns(turns) {
   if (!Array.isArray(turns) || turns.length > TURNS) return false;
-  return turns.every((t, i) => t && isRolls(t.rolls, 1)
+  return turns.every((t, i) => t && isRolls(t.rolls, 1) && (t.edition === undefined || isInt(t.edition, 1, 99))
     && legal(sheet(turns.slice(0, i)).cells).includes(t.cat));
 }
 
