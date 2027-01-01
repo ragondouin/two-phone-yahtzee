@@ -71,6 +71,7 @@ const turn = async (p, other, n) => {
 };
 for (let n = 0; n < 15; n++) { await turn(first, second, n); await turn(second, first, n); }
 for (const p of [a, b]) await p.waitForSelector('text=Rematch', { timeout: 20000 });
+await a.waitForTimeout(900); // totals count up
 await a.shot('over');
 const totals = (p) => p.$$eval('.player strong', (e) => e.map((x) => x.textContent));
 const [ta, tb] = [await totals(a), await totals(b)];

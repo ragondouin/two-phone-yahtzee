@@ -2,7 +2,7 @@ import { BONUS, BONUS_AT, NAMES, UPPER, legal, score, sheet } from './rules.js';
 import * as G from './game.js';
 import { CODE_LENGTH, cleanCode, openInbox, openLink, sendInvite } from './net.js';
 import * as store from './store.js';
-import { flatDie, makeDice } from './dice.js';
+import { calm, flatDie, makeDice } from './dice.js';
 import qrcode from '../vendor/qrcode.mjs';
 
 const app = document.getElementById('app');
@@ -266,6 +266,22 @@ function finish(key, { me, opp }) {
   }).best;
 }
 
+/** Counts a total up to its new value. */
+function countTo(el, to) {
+  if (el.goal === to) return;
+  const from = el.goal;
+  el.goal = to;
+  if (from === undefined || calm.matches || document.hidden) { el.textContent = to; return; }
+  const start = performance.now();
+  const step = (now) => {
+    if (el.goal !== to) return; // a newer value took over
+    const t = Math.min(1, Math.max(0, now - start) / 600);
+    el.textContent = Math.round(from + (to - from) * (1 - (1 - t) ** 3));
+    if (t < 1) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+
 /** The score pad. Used live and for past games. */
 function makePad(duoGame, onPick) {
   const cell = {};
@@ -368,7 +384,7 @@ function makeTable({ game, act, finished }) {
       shown = key;
       const tumble = first ? [] : roll.kept.map((k) => !k);
       busy = !first;
-      dice.show(roll.dice, { held: live.held.map((x, i) => x && roll.kept[i]), tumble }).then(() => {
+      dice.show(roll.dice, { held: live.held.map((x, i) => x && roll.kept[i]), tumble, across: side === opp }).then(() => {
         if (shown !== key) return;
         busy = false;
         if (!first && roll.dice.every((d) => d === roll.dice[0])) cheer();
@@ -403,9 +419,10 @@ function makeTable({ game, act, finished }) {
 
     // Players
     you.name.textContent = isDuo ? me.name : 'Your score';
-    you.total.textContent = mySheet.total;
+    countTo(you.total, mySheet.total);
     they.name.textContent = isDuo ? opp.name : 'Best';
-    they.total.textContent = isDuo ? theirSheet.total : store.getBest() || '–';
+    if (isDuo) countTo(they.total, theirSheet.total);
+    else they.total.textContent = store.getBest() || '–';
     youBox.classList.toggle('on', ph === 'mine');
     theyBox.classList.toggle('on', ph === 'theirs');
 
