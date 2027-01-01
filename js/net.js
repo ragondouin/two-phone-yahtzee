@@ -82,7 +82,7 @@ function openRoom(secret, { onConnect, onMessage, onChange }) {
     clients = relays.map((url) => {
       const c = window.mqtt.connect(url, {
         clientId: 'yz' + crypto.randomUUID().replaceAll('-', '').slice(0, 20),
-        clean: true, keepalive: 30, connectTimeout: 10_000, reconnectPeriod: 3000, queueQoSZero: false,
+        clean: true, keepalive: 10, connectTimeout: 10_000, reconnectPeriod: 3000, queueQoSZero: false,
       });
       c.on('connect', () => {
         c.subscribe(`${room.topic}/#`, { qos: 1 }, () => onConnect?.((name, value) => publish(name, value, [c])));

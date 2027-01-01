@@ -19,6 +19,7 @@ jobs:
       matrix:
         include:
           - { name: local, relay: 'ws://127.0.0.1:8090/' }
+          - { name: all three relays, relay: '' }
           - { name: EMQX, relay: 'wss://broker.emqx.io:8084/mqtt' }
           - { name: HiveMQ, relay: 'wss://broker.hivemq.com:8884/mqtt' }
           - { name: Mosquitto, relay: 'wss://test.mosquitto.org:8081/mqtt' }

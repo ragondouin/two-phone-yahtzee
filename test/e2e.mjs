@@ -46,7 +46,7 @@ const roll = async (p) => {
   await p.waitForFunction((t) => document.querySelector('.buttons .big').textContent !== t && document.querySelector('.cat.can'), before);
 };
 const turn = async (p, other, n) => {
-  await p.waitForSelector('.tray[data-side=you]', { timeout: 20000 });
+  await p.waitForSelector('.tray[data-side=you]', { timeout: 45000 });
   await roll(p);
   if (n === 2) {
     await p.click('.die >> nth=1');
