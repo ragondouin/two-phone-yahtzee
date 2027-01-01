@@ -420,7 +420,7 @@ function makeTable({ game, act, finished }) {
       const theirs = isDuo && lastMove(theirTurns);
       say.textContent = !live
         ? (theirs ? `${opp.name} took ${theirs.name} for ${theirs.points}. Your turn.` : `${round}. Roll to start.`)
-        : busy ? ' ' : left ? 'Tap dice to hold, or pick a box.' : 'Pick a box above.';
+        : busy ? ' ' : G.canRoll(me) ? 'Tap dice to hold, or pick a box.' : left ? 'All dice held. Pick a box above.' : 'Pick a box above.';
       rollBtn.textContent = !live ? 'Roll' : left ? `Roll again (${left} left)` : 'No rolls left';
       rollBtn.disabled = busy || !G.canRoll(me);
       scoreBtn.hidden = !live;
