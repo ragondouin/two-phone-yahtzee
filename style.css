@@ -1,9 +1,9 @@
-/* Sea green is always you, blue is always the other player.
-   The dice tray takes the colour of whoever's turn it is. */
+/* You are the sea, the other player is the forest. The dice land on a wooden table
+   whose inlay takes the colour of whoever's turn it is. */
 @font-face { font-family: Rubik; src: url(vendor/rubik.woff2) format('woff2'); font-weight: 300 900; font-display: swap; }
 :root {
-  --ink: #17343d; --mist: #e7eff0; --sheet: #fff; --rule: #d6e3e4; --quiet: #4f686f;
-  --you: #93cdb5; --you-mid: #c0e3d4; --you-pale: #e4f3ec; --they: #3b6a9c; --they-pale: #dfe9f4; --bad: #b3261e;
+  --ink: #17343d; --mist: #e6ebe4; --sheet: #fcfcf8; --rule: #dbe2d9; --quiet: #52666a;
+  --you: #2c677e; --you-mid: #b4d3dc; --you-pale: #deebee; --they: #4f6f41; --they-pale: #e2ead8; --wood: #80593c; --bad: #b3261e;
   --d: min(13.5vw, 56px);
   color-scheme: light;
 }
@@ -25,11 +25,11 @@ ul, ol { list-style: none; }
 
 /* Home and other reading screens */
 .home { padding-bottom: calc(28px + env(safe-area-inset-bottom)); }
-.hero { padding: calc(28px + env(safe-area-inset-top)) 20px 24px; background: linear-gradient(118deg, var(--you) 0 68%, var(--they) 68.2%); overflow: hidden; }
+.hero { padding: calc(28px + env(safe-area-inset-top)) 20px 84px; background: #dfe9e6 url(art/scene.svg) 50% 100% / cover no-repeat; overflow: hidden; }
+.hero:has(.dice) { padding-bottom: 0; background-size: max(100%, 480px) auto; background-position: 50% calc(100% - var(--d) - 31px); }
 .hero h1 { font-size: 40px; line-height: 1; font-weight: 800; letter-spacing: -.03em; max-width: 6.5em; text-wrap: balance; overflow-wrap: anywhere; }
-.hero:not(:has(.dice)) { background: var(--you); }
 .hero p { margin-top: 8px; }
-.hero .dice { margin-top: 32px; height: auto; padding: 0; }
+.hero .dice { margin: 92px -20px 0; height: auto; padding: 14px 20px 18px; background: var(--wood) url(art/wood.webp) 50% 0 / 540px; box-shadow: inset 0 2px rgb(255 255 255 / .22); }
 .home > section, .home > form { padding: 20px 20px 0; }
 .start { display: grid; gap: 12px; }
 .home h2 { font-size: 20px; font-weight: 700; margin-bottom: 8px; }
@@ -70,12 +70,12 @@ input.missing { border-color: var(--bad); background: #fff1f0; }
 .net { font-size: 14px; color: var(--quiet); }
 .net.bad { color: var(--bad); font-weight: 500; }
 .players { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 0 8px; }
-.player { display: flex; justify-content: space-between; align-items: center; gap: 8px; height: 46px; padding: 0 12px; border-radius: 12px; background: var(--you-pale); transition: background .6s, color .5s; }
+.player { display: flex; justify-content: space-between; align-items: center; gap: 8px; height: 46px; padding: 0 12px; border-radius: 12px; background: var(--you-pale); transition: background-color .6s, color .5s; }
 .who { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
 .player strong { font-size: 26px; font-weight: 700; }
 .they { background: var(--they-pale); }
-.player.on { background: var(--you); }
-.player.they.on { background: var(--they); color: #fff; }
+.player.on { background: var(--you) url(art/waves.svg) 0 50%; color: #fff; }
+.player.they.on { background: var(--they) url(art/pines.svg) 0 100%; }
 
 .pad { display: grid; grid-template-columns: 1fr 1.14fr; gap: 6px; padding: 6px 8px; flex: 1; }
 .col { display: grid; grid-template-rows: repeat(8, minmax(38px, 1fr)); background: var(--sheet); border-radius: 12px; overflow: hidden; }
@@ -95,8 +95,8 @@ input.missing { border-color: var(--bad); background: #fff1f0; }
 .cat { transition: background .2s; }
 .mine.last { background: var(--you-mid); }
 .theirs.last { background: var(--they-pale); }
-.can .mine { font-weight: 400; color: #2f5c4d; box-shadow: inset 0 0 0 2px var(--you); }
-.cat.picked { background: var(--you); font-weight: 600; }
+.can .mine { font-weight: 400; color: #1f5468; box-shadow: inset 0 0 0 1.5px #7fb0bd; }
+.cat.picked { background: var(--you); color: #fff; font-weight: 600; }
 .picked .mine { background: var(--ink); color: #fff; font-weight: 700; box-shadow: none; }
 .bonus .mine, .bonus .theirs { font-size: 15px; font-weight: 400; }
 .bonus .got { font-size: 16px; font-weight: 700; }
@@ -106,20 +106,25 @@ input.missing { border-color: var(--bad); background: #fff1f0; }
 .flat circle { fill: var(--ink); }
 .flat.kept rect { fill: #bcd6d3; }
 
-.tray { position: relative; overflow: hidden; padding: 10px 12px calc(12px + env(safe-area-inset-bottom)); background: linear-gradient(var(--you) 0 30%, var(--they) 70%) 0 0 / 100% 500%; border-radius: 22px 22px 0 0; transition: background-position .8s cubic-bezier(.5,0,.2,1), color .5s; min-height: calc(2 * var(--d) + 140px + env(safe-area-inset-bottom)); }
-.tray[data-side=they] { background-position: 0 100%; color: #fff; }
-.say { min-height: 22px; text-align: center; font-weight: 500; font-size: 15px; }
+.tray { position: relative; overflow: hidden; padding: 10px 12px calc(12px + env(safe-area-inset-bottom)); isolation: isolate; color: #fff; background: var(--wood) url(art/wood.webp) 50% 0 / max(100%, 540px) auto; border-radius: 22px 22px 0 0; box-shadow: inset 0 2px rgb(255 255 255 / .25); min-height: calc(2 * var(--d) + 140px + env(safe-area-inset-bottom)); }
+/* Dusk falls over the table while the other player rolls */
+.tray::before { content: ''; position: absolute; inset: 0; z-index: -1; background: #1d1a12; opacity: .12; transition: opacity .9s; }
+.tray[data-side=they]::before { opacity: .38; }
+.say { text-shadow: 0 1px 2px rgb(40 24 12 / .6); min-height: 22px; text-align: center; font-weight: 500; font-size: 15px; }
 .buttons { display: flex; gap: 8px; }
 .buttons .big { flex: 1; padding: 0 8px; font-size: 17px; white-space: nowrap; }
-.buttons .big:disabled { background: rgb(23 52 61 / .14); color: rgb(23 52 61 / .72); }
-.big.alt { background: #fff; color: var(--ink); }
+.tray .big { background: #fbf8ef; color: var(--ink); }
+.tray .big.alt { background: var(--you); color: #fff; }
+.tray .big:disabled { background: rgb(38 24 14 / .5); color: rgb(255 255 255 / .8); }
 
 /* Dice sit in the lower row; held ones move up to the rail */
 .dice { position: relative; display: flex; justify-content: space-evenly; align-items: flex-end; height: calc(2 * var(--d) + 32px); padding-bottom: 12px; }
-.tray .dice::before { content: ''; position: absolute; inset: 6px 0 auto; height: calc(var(--d) + 10px); border-radius: 14px; background: rgb(23 52 61 / .11); }
+.tray .dice::before { content: ''; position: absolute; inset: 6px 0 auto; height: calc(var(--d) + 10px); border-radius: 14px; background: var(--wood); box-shadow: inset 0 3px 8px rgb(20 14 8 / .5), 0 1px rgb(255 255 255 / .2); transition: background-color .9s; }
+.tray[data-side=you] .dice::before { background: var(--you); }
+.tray[data-side=they] .dice::before { background: var(--they); }
 .die { position: relative; width: var(--d); height: var(--d); border-radius: 22%; transition: transform .34s cubic-bezier(.3,1.25,.5,1); }
 .tray .die.held { transform: translateY(calc(-1 * var(--d) - 9px)); }
-.shadow { position: absolute; inset: 12% -4% -10% 4%; border-radius: 26%; background: rgb(23 52 61 / .28); filter: blur(4px); }
+.shadow { position: absolute; inset: 12% -4% -10% 4%; border-radius: 26%; background: rgb(30 18 8 / .5); filter: blur(4px); }
 .toss { position: absolute; inset: 0; display: block; perspective: 420px; }
 .tilt, .cube { position: absolute; inset: 0; display: block; transform-style: preserve-3d; -webkit-transform-style: preserve-3d; }
 .tilt { transform: scale(.88) rotateX(-13deg) rotateY(9deg); }
