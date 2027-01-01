@@ -28,31 +28,31 @@ export const isDismissed = ({ from, at }) => (read('dismissed', {})[from] ?? 0) 
 export const dismiss = (from, at = Date.now()) => write('dismissed', { ...read('dismissed', {}), [from]: at });
 
 // Open games: key is the other player's code, or "solo".
-export const getGame = (key) => read('games2', {})[key];
+export const getGame = (key) => read('yatzy.games', {})[key];
 export function saveGame(key, game) {
-  const all = read('games2', {});
+  const all = read('yatzy.games', {});
   all[key] = { ...game, at: Date.now() };
   const keep = Object.entries(all).sort((a, b) => b[1].at - a[1].at).slice(0, 12);
-  write('games2', Object.fromEntries(keep));
+  write('yatzy.games', Object.fromEntries(keep));
 }
 export function dropGame(key) {
-  const all = read('games2', {});
+  const all = read('yatzy.games', {});
   delete all[key];
-  write('games2', all);
+  write('yatzy.games', all);
 }
-export const openGames = () => Object.entries(read('games2', {})).sort((a, b) => b[1].at - a[1].at);
+export const openGames = () => Object.entries(read('yatzy.games', {})).sort((a, b) => b[1].at - a[1].at);
 
 // Finished games, newest first.
-export const getHistory = () => read('history', []);
-export const getBest = () => read('best', 0);
+export const getHistory = () => read('yatzy.history', []);
+export const getBest = () => read('yatzy.best', 0);
 
 /** Records a finished game once. Returns {isNew, best}: whether it was just added, and if it set a new best. */
 export function record(entry) {
   const all = getHistory();
   if (all.some((g) => g.key === entry.key)) return { isNew: false, best: false };
-  write('history', [entry, ...all].slice(0, 200));
+  write('yatzy.history', [entry, ...all].slice(0, 200));
   const total = sheet(entry.you.turns).total;
   const best = total > getBest();
-  if (best) write('best', total);
+  if (best) write('yatzy.best', total);
   return { isNew: true, best };
 }

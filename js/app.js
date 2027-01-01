@@ -1,4 +1,4 @@
-import { LOWER, NAMES, UPPER, legal, score, sheet } from './rules.js';
+import { BONUS, BONUS_AT, NAMES, UPPER, legal, score, sheet } from './rules.js';
 import * as G from './game.js';
 import { CODE_LENGTH, cleanCode, openInbox, openLink, sendInvite } from './net.js';
 import * as store from './store.js';
@@ -112,7 +112,7 @@ function home() {
   const history = store.getHistory();
 
   screen('home',
-    h('header.hero', null, h('h1', null, 'Yahtzee for two phones'), dice.root),
+    h('header.hero', null, h('h1', null, 'Yatzy for two phones'), dice.root),
     invites,
     h('section.start', null,
       field,
@@ -166,7 +166,7 @@ function shareParts() {
   const share = h('button.big', {
     onclick: async () => {
       if (navigator.share) {
-        try { await navigator.share({ title: 'Yahtzee', text: `Play Yahtzee with ${store.getName() || 'me'}. Player code: ${me}`, url }); } catch { /* closed */ }
+        try { await navigator.share({ title: 'Yatzy', text: `Play Yatzy with ${store.getName() || 'me'}. Player code: ${me}`, url }); } catch { /* closed */ }
         return;
       }
       try { await navigator.clipboard.writeText(url); share.textContent = 'Link copied'; } catch { share.textContent = url; }
@@ -240,7 +240,7 @@ function duo(code, saved) {
       if (table) { table.close(); table = null; }
       if (!status?.isConnected) status = lobby(code);
       status.textContent = !link.online ? 'Connecting. Check the internet on this phone if this takes long.'
-        : `Connected. The game starts when the other player opens Yahtzee and taps Play${game.opp ? '' : ' next to your name'}.`;
+        : `Connected. The game starts when the other player opens Yatzy and taps Play${game.opp ? '' : ' next to your name'}.`;
       return;
     }
     if (!table) {
@@ -281,14 +281,14 @@ function makePad(duoGame, onPick) {
   };
   const bonus = { mine: h('span.mine'), theirs: duoGame ? h('span.theirs') : null };
   const el = h('section.pad', null,
-    h('div.col', null, UPPER.map(row), h('div.cat.bonus', null, h('span.label', null, h('span', null, 'Bonus at 63')), bonus.mine, bonus.theirs)),
-    h('div.col', null, LOWER.map(row)));
+    // Chance sits under the bonus so both columns have eight rows.
+    h('div.col', null, UPPER.map(row), h('div.cat.bonus', null, h('span.label', null, h('span', null, `Bonus at ${BONUS_AT}`)), bonus.mine, bonus.theirs), row('chance')),
+    h('div.col', null, ['pair', 'pairs', 'three', 'four', 'small', 'large', 'full', 'yatzy'].map(row)));
   const fill = (who, s) => {
     for (const [cat, c] of Object.entries(cell)) {
       c[who].textContent = s.cells[cat] ?? '';
-      if (cat === 'yahtzee' && s.extra) c[who].append(h('small', null, `+${s.extra}`));
     }
-    bonus[who].textContent = s.bonus ? '+35' : s.upper;
+    bonus[who].textContent = s.bonus ? `+${BONUS}` : s.upper;
     bonus[who].classList.toggle('got', !!s.bonus);
   };
   return { el, cell, fill };
@@ -331,7 +331,7 @@ function makeTable({ game, act, finished }) {
 
   const options = () => {
     const d = game.me.cur.rolls.at(-1)?.dice;
-    return d ? legal(sheet(game.me.turns).cells, d) : [];
+    return d ? legal(sheet(game.me.turns).cells) : [];
   };
 
   // Keep the screen on while waiting for the other player.
@@ -396,7 +396,7 @@ function makeTable({ game, act, finished }) {
       c.el.classList.toggle('can', can);
       c.el.classList.toggle('picked', picked === cat);
       c.el.setAttribute('aria-pressed', String(picked === cat));
-      if (can) c.mine.textContent = score(mySheet.cells, roll.dice, cat);
+      if (can) c.mine.textContent = score(roll.dice, cat);
       c.mine.classList.toggle('last', mark.mine === cat);
       c.theirs?.classList.toggle('last', mark.theirs === cat);
     }
@@ -425,7 +425,7 @@ function makeTable({ game, act, finished }) {
       rollBtn.disabled = busy || !G.canRoll(me);
       scoreBtn.hidden = !live;
       scoreBtn.disabled = busy || !picked;
-      scoreBtn.textContent = picked ? `Score ${score(mySheet.cells, roll.dice, picked)}` : 'Score';
+      scoreBtn.textContent = picked ? `Score ${score(roll.dice, picked)}` : 'Score';
     } else if (ph === 'theirs') {
       const n = opp.cur.rolls.length;
       say.textContent = n ? `${opp.name}, roll ${n} of ${G.MAX_ROLLS}` : `${opp.name}’s turn`;
@@ -445,7 +445,7 @@ function makeTable({ game, act, finished }) {
   }
 
   function cheer() {
-    const el = h('div.cheer', { role: 'status' }, 'Yahtzee!');
+    const el = h('div.cheer', { role: 'status' }, 'Yatzy!');
     tray.append(el);
     setTimeout(() => el.remove(), 1900);
   }
@@ -519,6 +519,22 @@ function pastGame(key) {
     h('section', null, h('h2', null, 'Roll by roll'), h('p', null, 'Shaded dice were held from the roll before.'), h('ol.turns', null, turns)),
     h('section', null, h('button.line', { onclick: () => go('past') }, 'Past games')));
 }
+
+// A Home Screen app can stay open for days. When a newer version is online, load it;
+// games are saved after every tap, so nothing is lost.
+async function update() {
+  if (document.visibilityState !== 'visible') return;
+  const mine = new URL(import.meta.url).searchParams.get('v');
+  try {
+    const page = await (await fetch('./', { cache: 'no-store' })).text();
+    const latest = page.match(/app\.js\?v=(\d+)/)?.[1];
+    if (!latest || latest === mine || sessionStorage.getItem('yz.tried') === latest) return;
+    sessionStorage.setItem('yz.tried', latest); // once per version, never in a loop
+    location.reload();
+  } catch { /* offline */ }
+}
+document.addEventListener('visibilitychange', update);
+update();
 
 window.addEventListener('hashchange', route);
 route();

@@ -1,6 +1,6 @@
-# Yahtzee for two phones
+# Yatzy for two phones
 
-Play Yahtzee live against someone on another phone, in the browser. No app, no accounts.
+Play Scandinavian Yatzy live against someone on another phone, in the browser. No app, no accounts.
 
 Every player has a lasting six-character code. Enter the other player's code, or open their link or QR code, and their phone shows that you want to play. Once they tap Play, both phones show every roll as it happens. There is also a solo mode, a best score, and a record of finished games roll by roll.
 
@@ -16,12 +16,12 @@ Player codes, names, best score and past games are stored only in the browser on
 
 ## Rules
 
-Standard Yahtzee: 13 boxes, +35 for 63 or more in the upper section, +100 for each extra Yahtzee after a 50, and forced joker rules. The starting player alternates with each rematch.
+Scandinavian Yatzy: 15 boxes. Pairs, 3 and 4 of a kind, and full house score the dice that form them. Small straight is 1-5 (15 points), large straight is 2-6 (20), Yatzy is 50. Two pairs and full house need two different numbers. 63 or more in the upper section gives 50 extra. The starting player alternates with each rematch.
 
 ## Code
 
 Plain HTML, CSS and JavaScript with no build step. `npm test` runs the rules and sync tests. For a full game between two browsers, run `npm install`, then `npm run relay` and `npm run e2e`.
 
-Pushing to `main` publishes the game. Raise every `v=` in `index.html` with each change, or phones may mix old and new files for a few minutes.
+Pushing to `main` publishes the game. Raise every `v=` in `index.html` with each change, or phones may mix old and new files for a few minutes. Open phones load the new version by themselves the next time they are looked at. If the rules or messages change, change `RULES` in `js/net.js` too.
 
 Bundled in `vendor/`: MQTT.js (MIT), qrcode-generator by Kazuhiko Arase (MIT), Rubik (OFL).

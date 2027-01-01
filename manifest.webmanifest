@@ -1,6 +1,6 @@
 {
-  "name": "Yahtzee for two phones",
-  "short_name": "Yahtzee",
+  "name": "Yatzy for two phones",
+  "short_name": "Yatzy",
   "start_url": "./",
   "display": "standalone",
   "background_color": "#E6EAF5",

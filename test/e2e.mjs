@@ -69,13 +69,13 @@ const turn = async (p, other, n) => {
   await p.click('.cat.can >> nth=0');
   await p.click('.buttons .alt');
 };
-for (let n = 0; n < 13; n++) { await turn(first, second, n); await turn(second, first, n); }
+for (let n = 0; n < 15; n++) { await turn(first, second, n); await turn(second, first, n); }
 for (const p of [a, b]) await p.waitForSelector('text=Rematch', { timeout: 20000 });
 await a.shot('over');
 const totals = (p) => p.$$eval('.player strong', (e) => e.map((x) => x.textContent));
 const [ta, tb] = [await totals(a), await totals(b)];
 assert.deepEqual(ta, [...tb].reverse(), 'phones disagree on the score');
-assert.equal(await a.evaluate(() => JSON.parse(localStorage['yz.best'])), Number(ta[0]));
+assert.equal(await a.evaluate(() => JSON.parse(localStorage['yz.yatzy.best'])), Number(ta[0]));
 await a.click('button:has-text("Rematch")');
 await b.waitForSelector('text=wants a rematch');
 await b.click('button:has-text("Rematch")');
@@ -84,7 +84,7 @@ await first.waitForSelector('text=Your turn');
 await a.goto(`${url}#past`);
 await a.click('.row');
 await a.waitForSelector('.turns li');
-assert.equal(await a.locator('.turns li').count(), 26);
+assert.equal(await a.locator('.turns li').count(), 30);
 await a.shot('past');
 await a.goto(`${url}#`);
 assert.equal(await codeOf(a), annCode, 'player code changed');

@@ -1,8 +1,11 @@
 // The link between the phones. Messages go through free public MQTT relays, which need
 // no account. Everything is encrypted with a key made from the player codes, and the topic
 // name is derived from them too, so the relays only see scrambled data.
+// Change RULES whenever the rules or messages change, so that a phone still running the
+// old version can never join a game with a new one.
 // All relays are used at once: the game works as long as one of them is up.
 
+const RULES = 'two-phone-yatzy/2';
 const DEFAULT_RELAYS = [
   'wss://broker.emqx.io:8084/mqtt',
   'wss://broker.hivemq.com:8884/mqtt',
@@ -30,9 +33,9 @@ export function cleanCode(text) {
 export async function deriveRoom(secret) {
   const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(secret), 'PBKDF2', false, ['deriveBits']);
   const bits = new Uint8Array(await crypto.subtle.deriveBits(
-    { name: 'PBKDF2', hash: 'SHA-256', salt: new TextEncoder().encode('two-phone-yahtzee/1'), iterations: 200_000 }, base, 384));
+    { name: 'PBKDF2', hash: 'SHA-256', salt: new TextEncoder().encode(RULES), iterations: 200_000 }, base, 384));
   const key = await crypto.subtle.importKey('raw', bits.slice(0, 32), 'AES-GCM', false, ['encrypt', 'decrypt']);
-  const topic = 'yz2/' + [...bits.slice(32)].map((b) => b.toString(16).padStart(2, '0')).join('');
+  const topic = 'yz3/' + [...bits.slice(32)].map((b) => b.toString(16).padStart(2, '0')).join('');
   return { key, topic };
 }
 

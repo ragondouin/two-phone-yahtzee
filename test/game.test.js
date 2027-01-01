@@ -1,57 +1,45 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { CATS, legal, score, sheet } from '../js/rules.js';
+import { legal, score, sheet } from '../js/rules.js';
 import * as G from '../js/game.js';
 import { cleanCode, deriveRoom, newCode, seal, unseal } from '../js/net.js';
 
 const turn = (cat, ...dice) => ({ cat, rolls: [{ dice, kept: [false, false, false, false, false] }] });
 
 test('box scores', () => {
-  const s = (cat, ...d) => score({}, d, cat);
-  assert.equal(s('threes', 3, 3, 1, 3, 6), 9);
-  assert.equal(s('three', 2, 2, 2, 5, 6), 17);
-  assert.equal(s('three', 2, 2, 3, 5, 6), 0);
-  assert.equal(s('four', 2, 2, 2, 2, 6), 14);
-  assert.equal(s('full', 2, 2, 3, 3, 3), 25);
-  assert.equal(s('full', 2, 2, 3, 3, 4), 0);
-  assert.equal(s('full', 4, 4, 4, 4, 4), 0);
-  assert.equal(s('small', 3, 4, 5, 6, 3), 30);
-  assert.equal(s('small', 1, 2, 3, 5, 6), 0);
-  assert.equal(s('large', 2, 3, 4, 5, 6), 40);
-  assert.equal(s('large', 1, 2, 3, 4, 6), 0);
-  assert.equal(s('yahtzee', 6, 6, 6, 6, 6), 50);
-  assert.equal(s('chance', 1, 2, 3, 4, 6), 16);
+  const is = (cat, dice, points) => assert.equal(score([...dice].map(Number), cat), points, `${cat} ${dice}`);
+  is('threes', '33136', 9);
+  is('pair', '56566', 12);
+  is('pair', '12346', 0);
+  is('pairs', '56566', 22);
+  is('pairs', '33335', 0); // the pairs must differ
+  is('pairs', '33455', 16);
+  is('three', '56566', 18);
+  is('three', '22356', 0);
+  is('four', '22226', 8);
+  is('four', '55555', 20);
+  is('small', '53421', 15);
+  is('small', '23455', 0);
+  is('large', '62345', 20);
+  is('large', '12345', 0);
+  is('full', '56566', 28);
+  is('full', '55566', 27);
+  is('full', '55556', 0);
+  is('full', '44444', 0);
+  is('chance', '12346', 16);
+  is('yatzy', '66666', 50);
+  is('yatzy', '66665', 0);
 });
 
-test('upper bonus at 63', () => {
-  const t = [1, 2, 3, 4, 5, 6].map((n, i) => turn(CATS[i], n, n, n, n === 1 ? 2 : 1, n === 1 ? 3 : 1));
-  // ones: 3, others 3 each => 63
-  const s = sheet(t);
-  assert.equal(s.upper, 63);
-  assert.equal(s.bonus, 35);
-  assert.equal(sheet(t.slice(1)).bonus, 0);
-});
-
-test('extra Yahtzee: +100, matching box first, then lower boxes as joker', () => {
-  const first = [turn('yahtzee', 4, 4, 4, 4, 4)];
-  assert.deepEqual(legal(sheet(first).cells, [4, 4, 4, 4, 4]), ['fours']);
-  const second = [...first, turn('fours', 4, 4, 4, 4, 4)];
-  assert.equal(sheet(second).total, 50 + 20 + 100);
-  const open = legal(sheet(second).cells, [4, 4, 4, 4, 4]);
-  assert.ok(open.includes('large') && !open.includes('ones'));
-  assert.equal(sheet([...second, turn('large', 4, 4, 4, 4, 4)]).total, 50 + 20 + 40 + 200);
-});
-
-test('no bonus after a zero in Yahtzee, joker still applies', () => {
-  const t = [turn('yahtzee', 1, 2, 3, 4, 6), turn('fives', 5, 5, 5, 5, 5), turn('full', 5, 5, 5, 5, 5)];
-  assert.equal(sheet(t).total, 0 + 25 + 25);
-});
-
-test('perfect game is 1575', () => {
-  const five = (n) => [n, n, n, n, n];
-  const t = [turn('yahtzee', ...five(1)), ...[1, 2, 3, 4, 5, 6].map((n) => turn(CATS[n - 1], ...five(n))),
-    ...['three', 'four', 'full', 'small', 'large', 'chance'].map((c) => turn(c, ...five(6)))];
-  assert.equal(sheet(t).total, 1575);
+test('bonus of 50 from 63; the best possible game is 374', () => {
+  const upper = ['ones', 'twos', 'threes', 'fours', 'fives', 'sixes'].map((c, i) => turn(c, ...Array(5).fill(i + 1)));
+  const t = [...upper, turn('pair', 6, 6, 1, 1, 1), turn('pairs', 6, 6, 5, 5, 1), turn('three', 6, 6, 6, 1, 1), turn('four', 6, 6, 6, 6, 1),
+    turn('small', 1, 2, 3, 4, 5), turn('large', 2, 3, 4, 5, 6), turn('full', 6, 6, 6, 5, 5), turn('chance', 6, 6, 6, 6, 6), turn('yatzy', 1, 1, 1, 1, 1)];
+  assert.equal(sheet(t).total, 374);
+  assert.equal(legal(sheet(t).cells).length, 0);
+  const three = [1, 2, 3, 4, 5, 6].map((n, i) => turn(upper[i].cat, n, n, n, n % 6 + 1, n % 6 + 1));
+  assert.deepEqual([sheet(three).upper, sheet(three).bonus], [63, 50]);
+  assert.equal(sheet(three.slice(1)).bonus, 0);
 });
 
 test('held dice stay, three rolls at most', () => {
@@ -86,7 +74,7 @@ test('two phones agree despite lost, late and repeated messages', () => {
         const before = s.me;
         if (ph === 'mine') {
           if (!s.me.cur.rolls.length) s.me = G.roll(s.me);
-          else s.me = G.place(s.me, legal(sheet(s.me.turns).cells, s.me.cur.rolls.at(-1).dice)[0]);
+          else s.me = G.place(s.me, legal(sheet(s.me.turns).cells)[0]);
         } else if (ph === 'over' && s.me.round === 1) s.me = G.nextRound(s.me);
         if (before !== s.me) send(r);
       }
