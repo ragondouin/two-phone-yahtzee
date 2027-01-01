@@ -1,0 +1,15 @@
+{
+  "name": "two-phone-yahtzee",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "relay": "node test/relay.mjs",
+    "e2e": "node test/e2e.mjs http://127.0.0.1:8090/ ws://127.0.0.1:8090/"
+  },
+  "devDependencies": {
+    "aedes": "2.2.1",
+    "playwright": "1.63.0",
+    "ws": "^8.18.0"
+  }
+}
