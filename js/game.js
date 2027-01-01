@@ -15,8 +15,13 @@ export function rollDie() {
 
 const freshTurn = () => ({ rolls: [], held: [false, false, false, false, false] });
 
-export function newSide(id, name, role) {
-  return { id, name, role, seq: 1, joined: Date.now(), round: 1, turns: [], cur: freshTurn(), prev: null, opp: null };
+/**
+ * `id` and `opp` are the two player codes. `born` is when this phone started the game;
+ * `epoch` names the game both phones must agree on before anyone can roll.
+ */
+export function newSide(id, name, role, opp = null) {
+  const now = Date.now();
+  return { id, name, role, opp, born: now, epoch: now, seq: 1, round: 1, turns: [], cur: freshTurn(), prev: null };
 }
 
 /** The opponent's turns in the round I am playing. They may already have asked for the next one. */
@@ -95,28 +100,34 @@ export function validSide(s) {
   return !!s && typeof s.id === 'string' && s.id.length <= 40
     && typeof s.name === 'string' && s.name.length <= 20
     && (s.role === 'h' || s.role === 'g')
-    && isInt(s.seq, 1, 1e9) && isInt(s.joined, 0, 1e15) && isInt(s.round, 1, 1e6)
+    && isInt(s.seq, 1, 1e9) && isInt(s.born, 0, 1e15) && isInt(s.epoch, 0, 1e15) && isInt(s.round, 1, 1e6)
     && isTurns(s.turns) && !!s.cur && isRolls(s.cur.rolls, 0) && isBools(s.cur.held)
     && (s.prev === null || (!!s.prev && isInt(s.prev.round, 1, 1e6) && isTurns(s.prev.turns)))
     && (s.opp === null || typeof s.opp === 'string');
 }
 
+const untouched = (s) => s.round === 1 && !s.turns.length && !s.cur.rolls.length;
+const restart = (me, epoch) => bump(me, { epoch, round: 1, turns: [], cur: freshTurn(), prev: null });
+
 /**
- * Takes in a side received from the network.
- * Returns {me, opp, full}; the same objects back when nothing changed.
+ * Takes in a side received from the network. Returns {me, opp}; the same objects back
+ * when nothing changed. `opp` may be in another epoch: see `agreed`.
  */
 export function receive(me, opp, got) {
-  const same = { me, opp, full: false };
-  if (!validSide(got) || got.id === me.id || got.role === me.role) return same;
-  if (me.role === 'g') {
-    // Only the host decides who the second player is.
-    if (got.opp !== null && got.opp !== me.id) return { me, opp, full: true };
-  } else if (me.opp !== got.id) {
-    // The same person may reopen the link in another browser before their first score.
-    const replaces = opp && !opp.turns.length && opp.round === 1 && got.joined > opp.joined;
-    if (me.opp !== null && !replaces) return same;
-    return { me: bump(me, { opp: got.id }), opp: got, full: false };
+  const same = { me, opp };
+  if (!validSide(got) || got.id !== me.opp || got.opp !== me.id || got.role === me.role) return same;
+  if (opp && (got.born < opp.born || (got.born === opp.born && got.seq <= opp.seq))) return same;
+  if (got.epoch === me.epoch) return { me, opp: got };
+  let next = me;
+  if (untouched(me)) {
+    // Both new: settle on the older start. They are mid-game but this phone lost it: start over.
+    if (!untouched(got)) next = restart(me, Math.max(me.epoch, got.epoch + 1));
+    else if (got.epoch < me.epoch) next = restart(me, got.epoch);
+  } else if (got.epoch > me.epoch) {
+    next = restart(me, got.epoch); // they removed the game and came back
   }
-  if (opp && opp.id === got.id && got.seq <= opp.seq) return same;
-  return { me: me.role === 'g' && me.opp !== got.id ? bump(me, { opp: got.id }) : me, opp: got, full: false };
+  return { me: next, opp: got };
 }
+
+/** True once both phones are in the same game. */
+export const agreed = (me, opp) => !!opp && opp.epoch === me.epoch;

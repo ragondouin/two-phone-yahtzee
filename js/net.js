@@ -1,6 +1,6 @@
 // The link between the phones. Messages go through free public MQTT relays, which need
-// no account. Everything is encrypted with a key made from the game code, and the topic
-// name is derived from the code too, so the relays only see scrambled data.
+// no account. Everything is encrypted with a key made from the player codes, and the topic
+// name is derived from them too, so the relays only see scrambled data.
 // All relays are used at once: the game works as long as one of them is up.
 
 const DEFAULT_RELAYS = [
@@ -27,8 +27,8 @@ export function cleanCode(text) {
   return [...text.toUpperCase()].filter((c) => ALPHABET.includes(c)).join('').slice(0, CODE_LENGTH);
 }
 
-export async function deriveRoom(code) {
-  const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(code), 'PBKDF2', false, ['deriveBits']);
+export async function deriveRoom(secret) {
+  const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(secret), 'PBKDF2', false, ['deriveBits']);
   const bits = new Uint8Array(await crypto.subtle.deriveBits(
     { name: 'PBKDF2', hash: 'SHA-256', salt: new TextEncoder().encode('two-phone-yahtzee/1'), iterations: 200_000 }, base, 384));
   const key = await crypto.subtle.importKey('raw', bits.slice(0, 32), 'AES-GCM', false, ['encrypt', 'decrypt']);
@@ -51,43 +51,31 @@ export async function unseal(key, bytes) {
 }
 
 /**
- * Opens the link for one game.
- * getState() returns this phone's side; onSide(side) gets the other phone's;
- * onLink({online, here}) tells whether we are connected and the given opponent is present.
+ * Joins a room on every relay. onConnect(publishHere) runs for each relay that comes up,
+ * onMessage(value, live) for each message (live is false for one kept from earlier),
+ * onChange() when the connection comes or goes.
  */
-export function openLink(code, { getState, onSide, onLink, relays = window.YZ_RELAYS ?? DEFAULT_RELAYS }) {
+function openRoom(secret, { onConnect, onMessage, onChange }) {
+  const relays = window.YZ_RELAYS ?? DEFAULT_RELAYS;
   let closed = false;
   let room = null;
   let clients = [];
-  const seenAt = new Map();
 
-  const online = () => clients.some((c) => c.connected);
-  const report = () => {
-    if (!closed) onLink({ online: online(), here: (id) => Date.now() - (seenAt.get(id) ?? 0) < AWAY_MS });
-  };
-
-  async function send(targets = clients) {
+  async function publish(name, value, targets = clients) {
     if (!room || closed) return;
-    const side = getState();
-    const payload = await seal(room.key, side);
+    const payload = await seal(room.key, value);
     for (const c of targets) {
-      if (c.connected) c.publish(`${room.topic}/${side.role}/${side.id}`, payload, { qos: 1, retain: true });
+      if (c.connected) c.publish(`${room.topic}/${name}`, payload, { qos: 1, retain: true });
     }
   }
 
   async function take(payload, live) {
-    let side;
-    try { side = await unseal(room.key, new Uint8Array(payload)); } catch { return; } // not ours
-    if (closed || !side || side.id === getState().id) return;
-    if (live) seenAt.set(side.id, Date.now());
-    onSide(side);
-    report();
+    let value;
+    try { value = await unseal(room.key, new Uint8Array(payload)); } catch { return; } // not ours
+    if (!closed && value) onMessage(value, live);
   }
 
-  const beat = setInterval(() => {
-    if (document.visibilityState === 'visible') send();
-    report();
-  }, BEAT_MS);
+  const changed = () => { if (!closed) onChange?.(); };
 
   function connect() {
     for (const c of clients) c.end(true);
@@ -97,11 +85,11 @@ export function openLink(code, { getState, onSide, onLink, relays = window.YZ_RE
         clean: true, keepalive: 30, connectTimeout: 10_000, reconnectPeriod: 3000, queueQoSZero: false,
       });
       c.on('connect', () => {
-        c.subscribe(`${room.topic}/#`, { qos: 1 }, () => send([c]));
-        report();
+        c.subscribe(`${room.topic}/#`, { qos: 1 }, () => onConnect?.((name, value) => publish(name, value, [c])));
+        changed();
       });
       c.on('message', (_t, payload, packet) => take(payload, !packet.retain));
-      c.on('close', report);
+      c.on('close', changed);
       c.on('error', () => {}); // it retries by itself; the screen shows when no relay is up
       return c;
     });
@@ -117,21 +105,64 @@ export function openLink(code, { getState, onSide, onLink, relays = window.YZ_RE
   document.addEventListener('visibilitychange', wake);
   window.addEventListener('online', wake);
 
-  const ready = deriveRoom(code).then((r) => {
+  const ready = deriveRoom(secret).then((r) => {
     if (closed) return;
     room = r;
     connect();
   });
 
   return {
-    send: () => send(),
+    publish,
+    online: () => clients.some((c) => c.connected),
     async close() {
-      await ready;
       closed = true;
-      clearInterval(beat);
+      await ready;
       document.removeEventListener('visibilitychange', wake);
       window.removeEventListener('online', wake);
       for (const c of clients) c.end(false);
     },
   };
+}
+
+const inboxOf = (code) => `inbox ${code}`;
+
+/** Listens for players who entered this player's code. */
+export function openInbox(code, onInvite) {
+  return openRoom(inboxOf(code), {
+    onMessage(v) {
+      if (typeof v.from === 'string' && v.from.length === CODE_LENGTH && cleanCode(v.from) === v.from && v.from !== code
+        && typeof v.name === 'string' && v.name.length <= 20 && Number.isInteger(v.at)) onInvite(v);
+    },
+  });
+}
+
+/** Tells another player that `invite.from` wants to play. Stays open so a slow relay still gets it. */
+export function sendInvite(to, invite) {
+  return openRoom(inboxOf(to), { onConnect: (publish) => publish(invite.from, invite), onMessage() {} });
+}
+
+/**
+ * Opens the link for the game between two player codes.
+ * getState() returns this phone's side; onSide(side) gets the other phone's;
+ * onLink({online, here}) tells whether we are connected and the opponent is present.
+ */
+export function openLink(codes, { getState, onSide, onLink }) {
+  let seenAt = 0;
+  const report = () => onLink({ online: room.online(), here: Date.now() - seenAt < AWAY_MS });
+  const room = openRoom(`game ${[...codes].sort().join(' ')}`, {
+    onConnect: (publish) => publish(getState().id, getState()),
+    onMessage(side, live) {
+      if (side.id === getState().id) return;
+      if (live) seenAt = Date.now();
+      onSide(side);
+      report();
+    },
+    onChange: report,
+  });
+  const send = () => room.publish(getState().id, getState());
+  const beat = setInterval(() => {
+    if (document.visibilityState === 'visible') send();
+    report();
+  }, BEAT_MS);
+  return { send, close() { clearInterval(beat); return room.close(); } };
 }

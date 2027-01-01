@@ -1,6 +1,6 @@
 import { LOWER, NAMES, UPPER, legal, score, sheet } from './rules.js';
 import * as G from './game.js';
-import { CODE_LENGTH, cleanCode, newCode, openLink } from './net.js';
+import { CODE_LENGTH, cleanCode, openInbox, openLink, sendInvite } from './net.js';
 import * as store from './store.js';
 import { flatDie, makeDice } from './dice.js';
 import qrcode from '../vendor/qrcode.mjs';
@@ -35,11 +35,13 @@ function route() {
   const at = decodeURIComponent(location.hash.slice(1));
   if (at === 'solo') return solo();
   if (at === 'past') return past();
+  if (at === 'code') return shareCode();
   if (at.startsWith('past/')) return pastGame(at.slice(5));
   const code = cleanCode(at);
   if (code.length === CODE_LENGTH) {
+    if (code === store.myCode()) return home();
     const saved = store.getGame(code);
-    return saved ? duo(code, saved) : join(code);
+    return saved || store.getName() ? duo(code, saved) : askName(code);
   }
   home();
 }
@@ -60,50 +62,79 @@ function needName(input) {
 
 // --- Home ---
 
+const INVITE_MS = 7 * 24 * 3600 * 1000;
+
 function home() {
+  const me = store.myCode();
   const { input, field } = nameField();
   const dice = makeDice(() => toss());
   const toss = () => dice.show([0, 0, 0, 0, 0].map(() => G.rollDie()), { tumble: [1, 1, 1, 1, 1], canHold: true });
   dice.root.setAttribute('aria-hidden', 'true');
 
   const code = h('input', {
-    id: 'code', placeholder: 'Code', autocapitalize: 'characters', autocomplete: 'off', spellcheck: false, maxLength: 12, enterKeyHint: 'go', 'aria-label': 'Game code',
+    id: 'code', placeholder: 'Their code', autocapitalize: 'characters', autocomplete: 'off', spellcheck: false, maxLength: 12, enterKeyHint: 'go', 'aria-label': 'The other player’s code',
   });
-  const joinForm = h('form.join', {
+  const problem = h('p.problem', { role: 'alert', hidden: true });
+  const playForm = h('form.join', {
     onsubmit: (e) => {
       e.preventDefault();
       const c = cleanCode(code.value);
-      if (c.length !== CODE_LENGTH) { code.classList.add('missing'); code.focus(); return; }
-      if (needName(input)) go(c);
+      const wrong = c.length !== CODE_LENGTH ? `A player code has ${CODE_LENGTH} letters and numbers.`
+        : c === me ? 'That is your own code. Enter the other player’s.' : '';
+      problem.textContent = wrong;
+      problem.hidden = !wrong;
+      code.classList.toggle('missing', !!wrong);
+      if (wrong) code.focus(); else if (needName(input)) go(c);
     },
-  }, code, h('button.line', { type: 'submit' }, 'Join'));
+  }, code, h('button.big', { type: 'submit' }, 'Play'));
 
-  const open = store.openGames().filter(([key, g]) => key !== 'solo' && g.opp);
+  // Players who entered this player's code
+  const invites = h('section.invites', { role: 'status', hidden: true });
+  const waiting = new Map();
+  const drawInvites = () => {
+    invites.hidden = !waiting.size;
+    invites.replaceChildren(...[...waiting.values()].map((v) => h('div.invite', null,
+      h('b', null, `${v.name} wants to play`),
+      h('button.big', { onclick: () => needName(input) && go(v.from) }, 'Play'),
+      h('button.line', { onclick: () => { store.dismiss(v.from, v.at); waiting.delete(v.from); drawInvites(); } }, 'Not now'))));
+  };
+  const inbox = openInbox(me, (v) => {
+    if (store.getGame(v.from) || store.isDismissed(v) || Date.now() - v.at > INVITE_MS) return;
+    if ((waiting.get(v.from)?.at ?? 0) >= v.at) return;
+    waiting.set(v.from, v);
+    drawInvites();
+  });
+  leave = () => inbox.close();
+
+  const open = store.openGames().filter(([key]) => key !== 'solo');
   const soloGame = store.getGame('solo');
   const soloOpen = soloGame && G.phase(soloGame.me, null) === 'mine' && (soloGame.me.turns.length || soloGame.me.cur.rolls.length);
   const history = store.getHistory();
 
   screen('home',
     h('header.hero', null, h('h1', null, 'Yahtzee for two phones'), dice.root),
+    invites,
     h('section.start', null,
       field,
-      h('button.big', { onclick: () => needName(input) && host() }, 'Start a two-phone game'),
-      joinForm,
+      h('div.mycode', null, h('div', null, h('span', null, 'Your player code'), h('b.code', null, me)),
+        h('button.line', { onclick: () => go('code') }, 'Share')),
+      h('label', { htmlFor: 'code' }, 'Enter the other player’s code to play them'),
+      playForm, problem,
       h('button.line', { onclick: () => go('solo') }, soloOpen ? 'Continue solo game' : 'Play solo')),
     open.length ? h('section', null, h('h2', null, 'Your games'),
       h('ul.list', null, open.map(([key, g]) => {
-        const ph = G.phase(g.me, g.opp);
-        const row = h('li', null,
+        const name = g.opp?.name ?? key;
+        const ph = G.agreed(g.me, g.opp) ? G.phase(g.me, g.opp) : 'waiting';
+        return h('li', null,
           h('button.row', { onclick: () => go(key) },
-            h('b', null, g.opp.name),
+            h('b', null, name),
             h('span', null, { mine: 'Your turn', theirs: 'Their turn', over: 'Finished, play again?', waiting: 'Waiting for them' }[ph])),
           h('button.drop', {
             onclick: (e) => {
               const b = e.currentTarget;
-              if (b.dataset.sure) { store.dropGame(key); home(); } else { b.dataset.sure = 1; b.textContent = 'Remove?'; }
-            }, 'aria-label': `Remove game with ${g.opp.name}`,
+              if (b.dataset.sure) { store.dropGame(key); store.dismiss(key); route(); } else { b.dataset.sure = 1; b.textContent = 'Remove?'; }
+            }, 'aria-label': `Remove game with ${name}`,
           }, 'Remove'));
-        return row;
       }))) : null,
     h('section.records', null,
       h('div', null, h('span', null, 'Your best score'), h('strong', null, store.getBest() || 'None yet')),
@@ -111,58 +142,54 @@ function home() {
   toss();
 }
 
-function host() {
-  const code = newCode();
-  store.saveGame(code, { me: G.newSide(crypto.randomUUID(), tidyName(store.getName()), 'h'), opp: null });
-  go(code);
-}
-
-function join(code) {
-  const start = () => {
-    const game = { me: G.newSide(crypto.randomUUID(), tidyName(store.getName()), 'g'), opp: null };
-    duo(code, game);
-  };
+/** Opened someone's link on a phone that has no name yet. */
+function askName(code) {
   const { input, field } = nameField();
   screen('home', h('header.hero', null, h('h1', null, 'Join the game')),
-    h('form.start', { onsubmit: (e) => { e.preventDefault(); if (needName(input)) start(); } },
-      h('p', null, 'Code ', h('b.code', null, code)),
+    h('form.start', { onsubmit: (e) => { e.preventDefault(); if (needName(input)) route(); } },
+      h('p', null, 'You are about to play ', h('b.code', null, code)),
       field,
-      h('button.big', { type: 'submit' }, 'Join game'),
+      h('button.big', { type: 'submit' }, 'Play'),
       h('button.line', { type: 'button', onclick: () => go('') }, 'Home')));
-  if (!store.getName()) input.focus();
+  input.focus();
 }
 
-// --- Waiting for the second phone ---
-
-function lobby(code, me) {
-  const url = `${location.origin}${location.pathname}#${code}`;
-  const status = h('p.status', { role: 'status' });
-  if (me.role === 'g') {
-    screen('home', h('header.hero', null, h('h1', null, 'Joining the game')),
-      h('section.start', null, h('p', null, 'Code ', h('b.code', null, code)), status,
-        h('button.line', { onclick: () => go('') }, 'Home')));
-    return status;
-  }
+/** QR code, share button and the code itself. */
+function shareParts() {
+  const me = store.myCode();
+  const url = `${location.origin}${location.pathname}#${me}`;
   const qr = qrcode(0, 'M');
   qr.addData(url);
   qr.make();
-  const pic = h('div.qr', { role: 'img', 'aria-label': 'QR code with the link to this game' });
+  const pic = h('div.qr', { role: 'img', 'aria-label': 'QR code with the link to play you' });
   pic.innerHTML = qr.createSvgTag({ cellSize: 4, margin: 0, scalable: true });
   const share = h('button.big', {
     onclick: async () => {
       if (navigator.share) {
-        try { await navigator.share({ title: 'Yahtzee', text: `${me.name} invites you to Yahtzee`, url }); } catch { /* closed */ }
+        try { await navigator.share({ title: 'Yahtzee', text: `Play Yahtzee with ${store.getName() || 'me'}. Player code: ${me}`, url }); } catch { /* closed */ }
         return;
       }
       try { await navigator.clipboard.writeText(url); share.textContent = 'Link copied'; } catch { share.textContent = url; }
     },
   }, navigator.share ? 'Send the link' : 'Copy the link');
-  screen('home lobby', h('header.hero', null, h('h1', null, 'Invite the other phone')),
+  return [pic, h('p.mine-code', null, h('b.code', null, me)), share];
+}
+
+function shareCode() {
+  screen('home', h('header.hero', null, h('h1', null, 'Your player code')),
     h('section.start', null,
-      h('p', null, 'Scan this with the other phone’s camera, or send the link.'),
-      pic, share,
-      h('p', null, 'Or type this code on the other phone: ', h('b.code', null, code)),
-      status,
+      h('p', null, 'Others scan this, open your link or type your code to play you. The code stays the same on this phone.'),
+      ...shareParts(),
+      h('p', null, 'When someone does, go to Home to accept.'),
+      h('button.line', { onclick: () => go('') }, 'Home')));
+}
+
+// --- Waiting for the second phone ---
+
+function lobby(code) {
+  const status = h('p.status', { role: 'status' });
+  screen('home', h('header.hero', null, h('h1', null, 'Calling the other phone')),
+    h('section.start', null, h('p', null, 'Playing ', h('b.code', null, code)), status,
       h('button.line', { onclick: () => go('') }, 'Home')));
   return status;
 }
@@ -183,18 +210,19 @@ function solo() {
   table.draw();
 }
 
-function duo(code, game) {
+function duo(code, saved) {
+  const mine = store.myCode();
+  const game = saved ?? { me: G.newSide(mine, tidyName(store.getName()), mine < code ? 'h' : 'g', code), opp: null };
   let table = null;
   let status = null;
-  let link = { online: false, here: () => false };
-  let tooLong = false;
+  let link = { online: false, here: false };
+  let invite = null;
   const save = () => store.saveGame(code, game);
 
-  const net = openLink(code, {
+  const net = openLink([mine, code], {
     getState: () => game.me,
     onSide(got) {
       const out = G.receive(game.me, game.opp, got);
-      if (out.full) return turnedAway();
       if (out.me === game.me && out.opp === game.opp) return;
       const answer = out.me !== game.me;
       Object.assign(game, { me: out.me, opp: out.opp });
@@ -204,38 +232,28 @@ function duo(code, game) {
     },
     onLink(l) { link = l; draw(); },
   });
-  const timer = setTimeout(() => { tooLong = true; draw(); }, 9000);
-  leave = () => { clearTimeout(timer); net.close(); table?.close(); };
-
-  function turnedAway() {
-    leave();
-    leave = () => {};
-    store.dropGame(code);
-    screen('home', h('header.hero', null, h('h1', null, 'This game already has two players')),
-      h('section.start', null, h('p', null, 'If you joined from another browser on this phone, go back to that one. Otherwise start a new game.'),
-        h('button.big', { onclick: () => go('') }, 'Home')));
-  }
+  if (!game.opp) invite = sendInvite(code, { from: mine, name: game.me.name, at: Date.now() });
+  leave = () => { net.close(); invite?.close(); table?.close(); };
 
   function draw() {
-    if (!game.opp) {
-      status ??= lobby(code, game.me);
-      status.textContent = !link.online
-        ? (tooLong ? 'Can’t connect. Check the internet on this phone. Still trying.' : 'Connecting')
-        : game.me.role === 'h' ? 'Connected. Waiting for the other player to join.'
-          : tooLong ? 'No game answers to this code yet. Check the code, or ask the other player to open the game.' : 'Looking for the game';
+    if (!G.agreed(game.me, game.opp)) {
+      if (table) { table.close(); table = null; }
+      if (!status?.isConnected) status = lobby(code);
+      status.textContent = !link.online ? 'Connecting. Check the internet on this phone if this takes long.'
+        : `Connected. The game starts when the other player opens Yahtzee and taps Play${game.opp ? '' : ' next to your name'}.`;
       return;
     }
     if (!table) {
       table = makeTable({
         game,
         act(next) { game.me = next; save(); net.send(); draw(); },
-        finished: () => finish(`${code}:${game.me.joined}:${game.me.round}`, game),
+        finished: () => finish(`${code}:${game.me.epoch}:${game.me.round}`, game),
       });
       screen('game', ...table.parts);
     }
-    table.draw({ online: link.online, here: link.here(game.opp.id) });
+    table.draw(link);
   }
-  if (game.me.role === 'h' || game.opp) save();
+  save();
   draw();
 }
 

@@ -23,15 +23,22 @@ await a.goto(url);
 await a.fill('#name', 'Ann');
 await a.waitForTimeout(1300);
 await a.shot('home');
-await a.click('text=Start a two-phone game');
-await a.waitForSelector('text=Connected.', { timeout: 30000 });
-await a.shot('lobby');
-const code = (await a.textContent('.code')).trim();
-await b.goto(`${url}#${code}`);
+const codeOf = async (p) => (await p.textContent('.mycode .code')).trim();
+const annCode = await codeOf(a);
+await b.goto(url);
 await b.fill('#name', 'Bo');
-await b.click('text=Join game');
+const code = await codeOf(b);
+await a.fill('#code', annCode);
+await a.click('.join button');
+await a.waitForSelector('text=your own code');
+await a.fill('#code', code.toLowerCase());
+await a.click('.join button');
+await b.waitForSelector('text=Ann wants to play', { timeout: 30000 });
+await b.shot('invite');
+await b.click('.invite .big');
 await b.waitForSelector('.game', { timeout: 30000 });
 await a.waitForSelector('.game');
+const [first, second] = annCode < code ? [a, b] : [b, a];
 
 const roll = async (p) => {
   const before = await p.textContent('.buttons .big');
@@ -62,7 +69,7 @@ const turn = async (p, other, n) => {
   await p.click('.cat.can >> nth=0');
   await p.click('.buttons .alt');
 };
-for (let n = 0; n < 13; n++) { await turn(a, b, n); await turn(b, a, n); }
+for (let n = 0; n < 13; n++) { await turn(first, second, n); await turn(second, first, n); }
 for (const p of [a, b]) await p.waitForSelector('text=Rematch', { timeout: 20000 });
 await a.shot('over');
 const totals = (p) => p.$$eval('.player strong', (e) => e.map((x) => x.textContent));
@@ -72,18 +79,27 @@ assert.equal(await a.evaluate(() => JSON.parse(localStorage['yz.best'])), Number
 await a.click('button:has-text("Rematch")');
 await b.waitForSelector('text=wants a rematch');
 await b.click('button:has-text("Rematch")');
-await turn(b, a, 0); // the guest starts the second game
-await a.waitForSelector('text=Your turn');
+await turn(second, first, 0); // the other player starts the second game
+await first.waitForSelector('text=Your turn');
 await a.goto(`${url}#past`);
 await a.click('.row');
 await a.waitForSelector('.turns li');
 assert.equal(await a.locator('.turns li').count(), 26);
 await a.shot('past');
+await a.goto(`${url}#`);
+assert.equal(await codeOf(a), annCode, 'player code changed');
+await a.shot('home2');
+// A third phone opens Ann's link: a separate game, Bo's is untouched.
 const c = await phone('Cy');
-await c.goto(`${url}#${code}`);
+await c.goto(`${url}#${annCode}`);
 await c.fill('#name', 'Cy');
-await c.click('text=Join game');
-await c.waitForSelector('text=already has two players', { timeout: 30000 });
+await c.click('button[type=submit]');
+await a.waitForSelector('text=Cy wants to play', { timeout: 30000 });
+await a.click('.invite .big');
+await c.waitForSelector('.game', { timeout: 30000 });
+assert.match(await a.textContent('.they .who'), /Cy/);
+await a.goto(`${url}#code`);
+await a.shot('code');
 assert.deepEqual(errors, []);
-console.log(`ok: full game ${ta.join(' to ')}, rematch, past game, third player turned away`);
+console.log(`ok: full game ${ta.join(' to ')}, rematch, past game, second opponent`);
 await browser.close();

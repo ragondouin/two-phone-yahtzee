@@ -38,6 +38,16 @@ input { width: 100%; min-height: 50px; padding: 0 14px; border-radius: 12px; bor
 input::placeholder { color: var(--quiet); opacity: 1; }
 input.missing { border-color: var(--bad); background: #fff1f0; }
 .join { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
+.mycode, .invite { display: flex; align-items: center; gap: 8px; }
+.mycode > div { flex: 1; display: grid; }
+.mycode .code { line-height: 1.15; }
+.mine-code { text-align: center; }
+.invites { display: grid; gap: 8px; }
+.invite { padding: 12px; border-radius: 14px; background: var(--they); color: #fff; }
+.invite b { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.invite .big { background: #fff; color: var(--ink); min-height: 48px; }
+.invite .line { border-color: currentColor; padding: 0 12px; }
+.problem { color: var(--bad); font-weight: 500; }
 .join input:not(:placeholder-shown) { text-transform: uppercase; letter-spacing: .12em; font-weight: 600; }
 .code { font-size: 26px; letter-spacing: .1em; font-weight: 700; white-space: nowrap; }
 .qr { width: min(60vw, 220px); margin: 0 auto; padding: 14px; background: #fff; border-radius: 12px; }

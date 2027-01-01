@@ -68,16 +68,21 @@ test('held dice stay, three rolls at most', () => {
 /** Two phones over a lossy, reordering, duplicating link, for two rounds. */
 test('two phones agree despite lost, late and repeated messages', () => {
   for (let run = 0; run < 30; run++) {
-    const p = { h: { me: G.newSide('H', 'Ann', 'h'), opp: null }, g: { me: G.newSide('G', 'Bo', 'g'), opp: null } };
+    const p = { h: { me: G.newSide('H', 'Ann', 'h', 'G'), opp: null }, g: { me: { ...G.newSide('G', 'Bo', 'g', 'H'), epoch: run * 1e12, born: 7 }, opp: null } };
     const wire = [];
     const send = (r) => wire.push([r === 'h' ? 'g' : 'h', structuredClone(p[r].me)]);
     let steps = 0;
-    while (!(p.h.me.round === 2 && G.phase(p.h.me, p.h.opp) === 'over' && G.phase(p.g.me, p.g.opp) === 'over')) {
+    let wiped = run % 3 > 0;
+    while (!(p.h.me.round === 2 && G.agreed(p.h.me, p.h.opp) && G.agreed(p.g.me, p.g.opp) && G.phase(p.h.me, p.h.opp) === 'over' && G.phase(p.g.me, p.g.opp) === 'over')) {
       assert.ok(++steps < 20000, 'stuck');
+      if (!wiped && p.g.me.turns.length === 4) { // the guest removes the game and comes back, with a slow clock
+        wiped = true;
+        p.g = { me: { ...G.newSide('G', 'Bo', 'g', 'H'), epoch: 5, born: 8 }, opp: null };
+      }
       for (const r of ['h', 'g']) {
         const s = p[r];
         if (Math.random() < 0.3) send(r); // heartbeat
-        const ph = G.phase(s.me, s.opp);
+        const ph = G.agreed(s.me, s.opp) ? G.phase(s.me, s.opp) : 'waiting';
         const before = s.me;
         if (ph === 'mine') {
           if (!s.me.cur.rolls.length) s.me = G.roll(s.me);
@@ -85,7 +90,7 @@ test('two phones agree despite lost, late and repeated messages', () => {
         } else if (ph === 'over' && s.me.round === 1) s.me = G.nextRound(s.me);
         if (before !== s.me) send(r);
       }
-      assert.ok(!(G.phase(p.h.me, p.h.opp) === 'mine' && G.phase(p.g.me, p.g.opp) === 'mine'), 'both active');
+      if (G.agreed(p.h.me, p.h.opp) && G.agreed(p.g.me, p.g.opp)) assert.ok(!(G.phase(p.h.me, p.h.opp) === 'mine' && G.phase(p.g.me, p.g.opp) === 'mine'), 'both active');
       while (wire.length && Math.random() < 0.7) {
         const [to, msg] = wire.splice(Math.floor(Math.random() * wire.length), 1)[0];
         if (Math.random() < 0.3) continue;
@@ -99,20 +104,14 @@ test('two phones agree despite lost, late and repeated messages', () => {
   }
 });
 
-test('a third player is turned away; junk is ignored', () => {
-  const host = G.newSide('H', 'Ann', 'h');
-  const bo = { ...G.newSide('G', 'Bo', 'g'), joined: 5 };
-  let s = G.receive(host, null, bo);
-  assert.equal(s.me.opp, 'G');
-  const cy = { ...G.newSide('C', 'Cy', 'g'), joined: 4 };
-  assert.equal(G.receive(s.me, s.opp, cy).opp, s.opp);
-  const played = { ...bo, seq: 9, turns: [turn('ones', 1, 1, 1, 1, 2)] };
-  s = G.receive(s.me, s.opp, played);
-  assert.equal(G.receive(s.me, s.opp, { ...cy, joined: 99 }).opp, s.opp);
-  assert.equal(G.receive(cy, null, s.me).full, true);
-  for (const bad of [null, {}, { ...bo, name: 5 }, { ...bo, turns: [turn('ones', 1, 1, 1, 1, 9)] },
+test('only the chosen opponent is let in; junk is ignored', () => {
+  const ann = G.newSide('H', 'Ann', 'h', 'G');
+  const bo = { ...G.newSide('G', 'Bo', 'g', 'H'), epoch: ann.epoch };
+  assert.equal(G.receive(ann, null, bo).opp, bo);
+  for (const bad of [null, {}, { ...bo, id: 'C' }, { ...bo, opp: 'C' }, { ...bo, name: 5 },
+    { ...bo, turns: [turn('ones', 1, 1, 1, 1, 9)] },
     { ...bo, turns: [turn('ones', 1, 1, 1, 1, 1), turn('ones', 1, 1, 1, 1, 1)] }]) {
-    assert.equal(G.receive(host, null, bad).opp, null);
+    assert.equal(G.receive(ann, null, bad).opp, null);
   }
 });
 

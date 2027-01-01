@@ -5,9 +5,26 @@ on:
 permissions:
   contents: read
 jobs:
-  test:
+  rules:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm test
+  full-game:
+    # Each public relay on its own, so a dead one shows up here even though the game uses all three.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: local, relay: 'ws://127.0.0.1:8090/' }
+          - { name: EMQX, relay: 'wss://broker.emqx.io:8084/mqtt' }
+          - { name: HiveMQ, relay: 'wss://broker.hivemq.com:8884/mqtt' }
+          - { name: Mosquitto, relay: 'wss://test.mosquitto.org:8081/mqtt' }
+    name: Full game (${{ matrix.name }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
     env:
       BROWSER: webkit # the engine every iPhone browser uses
     steps:
@@ -15,19 +32,6 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
       - run: npm install --no-audit --no-fund
-      - run: npm test
       - run: npx playwright install --with-deps webkit
       - run: node test/relay.mjs & sleep 2
-      - name: Full game over a local relay
-        run: npm run e2e
-      # Each public relay on its own, so a dead one shows up here even though the game uses all three.
-      - name: Full game over EMQX
-        if: always()
-        run: node test/e2e.mjs http://127.0.0.1:8090/ wss://broker.emqx.io:8084/mqtt
-      - name: Full game over HiveMQ
-        if: always()
-        run: node test/e2e.mjs http://127.0.0.1:8090/ wss://broker.hivemq.com:8884/mqtt
-      - name: Full game over Mosquitto
-        if: always()
-        continue-on-error: true
-        run: node test/e2e.mjs http://127.0.0.1:8090/ wss://test.mosquitto.org:8081/mqtt
+      - run: node test/e2e.mjs http://127.0.0.1:8090/ ${{ matrix.relay }}
